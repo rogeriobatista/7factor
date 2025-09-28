@@ -1,0 +1,108 @@
+version: '3.8'
+
+services:
+  # Build and run tests with live code updates
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: build-env
+    container_name: gildedrose-tests
+    volumes:
+      - .:/app
+      - /app/bin
+      - /app/obj
+      - ./test-results:/app/TestResults
+    working_dir: /app
+    command: >
+      sh -c "dotnet build && 
+             dotnet test GildedRose.Tests/GildedRose.Tests.csproj 
+             -c Release 
+             --no-build 
+             --verbosity normal 
+             --logger 'trx;LogFileName=test_results.trx' 
+             --logger 'console;verbosity=detailed' 
+             --collect:'XPlat Code Coverage' 
+             --results-directory /app/TestResults"
+
+  # Build and run the application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: gildedrose-app
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - DOTNET_ENVIRONMENT=Production
+    restart: unless-stopped
+    depends_on:
+      - test
+
+  # Development environment with hot reload
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: build-env
+    container_name: gildedrose-dev
+    volumes:
+      - .:/app
+      - /app/bin
+      - /app/obj
+    working_dir: /app
+    command: >
+      sh -c "dotnet watch run --project GildedRose/GildedRose.csproj"
+    ports:
+      - "5000:5000"
+      - "5001:5001"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - DOTNET_ENVIRONMENT=Development
+      - DOTNET_USE_POLLING_FILE_WATCHER=true
+
+  # Standalone test runner service with live reload
+  test-watch:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: build-env
+    container_name: gildedrose-test-watch
+    volumes:
+      - .:/app
+      - /app/bin
+      - /app/obj
+      - ./test-results:/app/TestResults
+    working_dir: /app
+    command: >
+      sh -c "dotnet watch test GildedRose.Tests/GildedRose.Tests.csproj 
+             --verbosity normal 
+             --logger 'console;verbosity=detailed' 
+             --collect:'XPlat Code Coverage' 
+             --results-directory /app/TestResults"
+    environment:
+      - DOTNET_USE_POLLING_FILE_WATCHER=true
+
+  # Quick test runner without file watching (for CI/one-time runs)
+  test-ci:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    container_name: gildedrose-tests-ci
+    volumes:
+      - ./test-results:/app/TestResults
+    command: >
+      sh -c "dotnet test GildedRose.Tests/GildedRose.Tests.csproj 
+             -c Release 
+             --no-build 
+             --verbosity normal 
+             --logger 'trx;LogFileName=test_results.trx' 
+             --logger 'console;verbosity=detailed' 
+             --collect:'XPlat Code Coverage' 
+             --results-directory /app/TestResults"
+
+volumes:
+  test-results:
